@@ -25,6 +25,7 @@ from parameters import (
     WAYPOINT_WHOLE_REUSE_MAX_SPATIAL_DEVIATION,
     WAYPOINT_WHOLE_REUSE_MAX_SPEED_DIFFERENCE,
     WAYPOINT_WHOLE_REUSE_MAX_SEGMENT_TIME_DIFFERENCE,
+    VEHICLE_LONGITUDINAL_SAFETY_MARGIN,
 )
 
 
@@ -617,6 +618,7 @@ def _prepare_spatial_geometry(path, path_s, candidate_s, static, dynamic):
         'halfLength': (
             0.5 * float(static['length'])
             + float(dynamic.get('longitudinalUncertainty', 0.0))
+            + VEHICLE_LONGITUDINAL_SAFETY_MARGIN
         ),
         'halfWidth': (
             0.5 * float(static['width'])

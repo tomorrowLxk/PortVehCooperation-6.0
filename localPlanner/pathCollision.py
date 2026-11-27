@@ -5,6 +5,8 @@ import math
 
 import numpy as np
 
+from parameters import VEHICLE_LONGITUDINAL_SAFETY_MARGIN
+
 from localPlanner.pathGeometry import (
     arc_lengths,
     clean_xy,
@@ -98,6 +100,7 @@ def line_blocked_intervals(
     arc = arc_lengths(dense)
     half_length = (
         0.5 * float(vehicle_length) + float(longitudinal_uncertainty)
+        + VEHICLE_LONGITUDINAL_SAFETY_MARGIN
     )
     half_width = (
         0.5 * float(vehicle_width)
@@ -204,8 +207,9 @@ def path_vehicle_intersects(
     raw_path = clean_xy(path)
     if len(raw_path) == 0:
         return False
-    half_length = 0.5 * float(vehicle_length) + float(
-        longitudinal_uncertainty)
+    half_length = (0.5 * float(vehicle_length)
+                   + float(longitudinal_uncertainty)
+                   + VEHICLE_LONGITUDINAL_SAFETY_MARGIN)
     # A swept segment inherits the larger margin on either side of a boundary.
     maximum_margin = max(
         [float(lateral_margin)] + [float(item[2]) for item in margin_intervals]
@@ -305,7 +309,8 @@ def vehicle_polygon(position, heading, length, width,
     center = np.asarray(position, dtype=float)[:2]
     tangent = np.asarray([math.cos(float(heading)), math.sin(float(heading))])
     normal = np.asarray([-tangent[1], tangent[0]])
-    half_length = 0.5 * float(length) + float(longitudinal_uncertainty)
+    half_length = (0.5 * float(length) + float(longitudinal_uncertainty)
+                   + VEHICLE_LONGITUDINAL_SAFETY_MARGIN)
     half_width = 0.5 * float(width) + float(lateral_uncertainty)
     return np.asarray([
         center + half_length * tangent + half_width * normal,
