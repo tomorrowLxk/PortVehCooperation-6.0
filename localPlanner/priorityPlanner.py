@@ -10,6 +10,7 @@ from parameters import (
     COOPERATION_LATERAL_MARGIN,
     PRIORITY_CONFLICT_SAMPLE_SPACING,
     PRIORITY_CONFLICT_UPSTREAM_DISTANCE,
+    VEHICLE_LONGITUDINAL_SAFETY_MARGIN,
 )
 
 
@@ -112,9 +113,11 @@ def calculate_occupancy_priority(
     """计算一对车辆的占用优先级；无法定向时返回None。"""
     first, second = relation.vehicleA, relation.vehicleB
     first_reach = (0.5 * float(vehicle_static_info[first]['length'])
-                   + _longitudinal_uncertainty(vehicle_dynamic_info[first]))
+                   + _longitudinal_uncertainty(vehicle_dynamic_info[first])
+                   + VEHICLE_LONGITUDINAL_SAFETY_MARGIN)
     second_reach = (0.5 * float(vehicle_static_info[second]['length'])
-                    + _longitudinal_uncertainty(vehicle_dynamic_info[second]))
+                    + _longitudinal_uncertainty(vehicle_dynamic_info[second])
+                    + VEHICLE_LONGITUDINAL_SAFETY_MARGIN)
     first_inside = relation.rawSA <= first_reach
     second_inside = relation.rawSB <= second_reach
     if first_inside != second_inside:
@@ -190,7 +193,8 @@ def detect_conflicts(
         dynamic = vehicle_dynamic_info[vehicle_id]
         longitudinal_radius = (
             0.5 * float(vehicle_static_info[vehicle_id]['length'])
-            + _longitudinal_uncertainty(dynamic))
+            + _longitudinal_uncertainty(dynamic)
+            + VEHICLE_LONGITUDINAL_SAFETY_MARGIN)
         lateral_radii[vehicle_id] = (
             0.5 * float(vehicle_static_info[vehicle_id]['width'])
             + _lateral_uncertainty(dynamic) + COOPERATION_LATERAL_MARGIN)
@@ -230,9 +234,11 @@ def detect_conflicts(
         output.append(ConflictRelation(
             first, second, raw_first, raw_second,
             max(0.0, raw_first - PRIORITY_CONFLICT_UPSTREAM_DISTANCE
-                - _longitudinal_uncertainty(vehicle_dynamic_info[first])),
+                - _longitudinal_uncertainty(vehicle_dynamic_info[first])
+                - VEHICLE_LONGITUDINAL_SAFETY_MARGIN),
             max(0.0, raw_second - PRIORITY_CONFLICT_UPSTREAM_DISTANCE
-                - _longitudinal_uncertainty(vehicle_dynamic_info[second])),
+                - _longitudinal_uncertainty(vehicle_dynamic_info[second])
+                - VEHICLE_LONGITUDINAL_SAFETY_MARGIN),
             threshold))
     return output
 

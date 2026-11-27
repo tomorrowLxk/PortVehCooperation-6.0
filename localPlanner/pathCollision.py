@@ -237,8 +237,11 @@ def path_vehicle_intersects(
     path_max = np.max(points, axis=0) + sweep_radius
     margins = np.full(len(points), float(lateral_margin), dtype=float)
     if margin_intervals and len(points) > 1:
-        arc = np.concatenate(([0.0], np.cumsum(np.linalg.norm(
-            np.diff(points, axis=0), axis=1))))
+        # The intervals use the raw path's arc coordinate. Resampling can
+        # shorten corners, so do not accumulate distances on sampled chords.
+        arc = np.arange(len(points), dtype=float) * max(
+            float(sample_spacing), 1e-3)
+        arc[-1] = float(arc_lengths(raw_path)[-1])
         for start_s, end_s, margin in margin_intervals:
             affected = (arc[:-1] < float(end_s) + 1e-9) & (
                 arc[1:] > float(start_s) - 1e-9)

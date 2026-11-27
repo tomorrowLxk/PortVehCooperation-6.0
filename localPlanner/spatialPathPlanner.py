@@ -1214,11 +1214,17 @@ def _edge_margin_intervals(graph, edge):
 def _joined_margin_intervals(graph, edge_ids):
     intervals = []
     offset = 0.0
+    previous_end = None
     for edge_id in edge_ids:
         edge = graph.edges[edge_id]
+        if previous_end is not None:
+            gap = float(np.linalg.norm(edge.geometry[0] - previous_end))
+            if gap > 1e-8:
+                offset += gap
         for start_s, end_s, margin in _edge_margin_intervals(graph, edge):
             intervals.append((offset + start_s, offset + end_s, margin))
         offset += float(np.linalg.norm(np.diff(edge.geometry, axis=0), axis=1).sum())
+        previous_end = edge.geometry[-1]
     return tuple(intervals)
 
 

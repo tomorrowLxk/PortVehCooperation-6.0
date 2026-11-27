@@ -9,6 +9,7 @@ from parameters import (
     COOPERATION_LATERAL_MARGIN,
     COOPERATION_PATH_POINT_SPACING,
     COOPERATION_PATH_SIMPLIFICATION_MARGIN,
+    VEHICLE_LONGITUDINAL_SAFETY_MARGIN,
 )
 
 
@@ -117,6 +118,7 @@ def _occupied_centerline(path, vehicle_length, longitudinal_uncertainty,
     extension = (
         0.5 * max(0.0, vehicle_length)
         + max(0.0, longitudinal_uncertainty)
+        + VEHICLE_LONGITUDINAL_SAFETY_MARGIN
     )
     if len(points) == 1:
         tangent_start = np.asarray([
