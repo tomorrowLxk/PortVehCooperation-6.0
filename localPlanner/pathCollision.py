@@ -197,7 +197,7 @@ def interval_crossed(intervals, start_s, end_s):
 def path_vehicle_intersects(
         path, polygons, vehicle_length, vehicle_width,
         longitudinal_uncertainty, lateral_uncertainty,
-        lateral_margin, sample_spacing):
+        lateral_margin, sample_spacing, margin_intervals=()):
     """用本车扩张矩形沿稠密曲线的扫掠区域验证正常path。"""
     if not polygons:
         return False
@@ -206,12 +206,15 @@ def path_vehicle_intersects(
         return False
     half_length = 0.5 * float(vehicle_length) + float(
         longitudinal_uncertainty)
-    half_width = (
-            0.5 * float(vehicle_width)
-            + float(lateral_uncertainty)
-            + float(lateral_margin)
+    # A swept segment inherits the larger margin on either side of a boundary.
+    maximum_margin = max(
+        [float(lateral_margin)] + [float(item[2]) for item in margin_intervals]
     )
-    sweep_radius = math.hypot(half_length, half_width)
+    sweep_radius = math.hypot(
+        half_length,
+        0.5 * float(vehicle_width) + float(lateral_uncertainty)
+        + maximum_margin,
+    )
     raw_min = np.min(raw_path, axis=0) - sweep_radius
     raw_max = np.max(raw_path, axis=0) + sweep_radius
     fences = []
@@ -228,6 +231,21 @@ def path_vehicle_intersects(
     points = resample_polyline(raw_path, sample_spacing)
     path_min = np.min(points, axis=0) - sweep_radius
     path_max = np.max(points, axis=0) + sweep_radius
+    margins = np.full(len(points), float(lateral_margin), dtype=float)
+    if margin_intervals and len(points) > 1:
+        arc = np.concatenate(([0.0], np.cumsum(np.linalg.norm(
+            np.diff(points, axis=0), axis=1))))
+        for start_s, end_s, margin in margin_intervals:
+            affected = (arc[:-1] < float(end_s) + 1e-9) & (
+                arc[1:] > float(start_s) - 1e-9)
+            indices = np.flatnonzero(affected)
+            if len(indices):
+                np.maximum.at(margins, indices, float(margin))
+                np.maximum.at(margins, indices + 1, float(margin))
+    elif margin_intervals:
+        margins[0] = maximum_margin
+    half_width = (0.5 * float(vehicle_width)
+                  + float(lateral_uncertainty) + margins)
     rectangles = _vehicle_rectangles(points, half_length, half_width)
     rectangle_min = np.min(rectangles, axis=1)
     rectangle_max = np.max(rectangles, axis=1)
@@ -478,7 +496,7 @@ def _vehicle_rectangles(points, half_length, half_width):
         )
     normals = np.column_stack((-tangents[:, 1], tangents[:, 0]))
     forward = float(half_length) * tangents
-    lateral = float(half_width) * normals
+    lateral = np.asarray(half_width, dtype=float).reshape(-1, 1) * normals
     return np.stack((
         points + forward + lateral,
         points + forward - lateral,

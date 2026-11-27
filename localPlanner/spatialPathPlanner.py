@@ -37,6 +37,8 @@ from parameters import (
     PATH_LANE_CHANGE_LONGITUDINAL_RATIO,
     PATH_LANE_CHANGE_PENALTY,
     PATH_LATERAL_SAFETY_MARGIN,
+    PATH_LANE_CHANGE_LATERAL_SAFETY_MARGIN,
+    PATH_JUNCTION_LATERAL_SAFETY_MARGIN,
     PATH_MAX_CANDIDATES,
     PATH_MAX_GRAPH_ITERATIONS,
     PATH_MAX_LANE_CHANGE_LONGITUDINAL_DISTANCE,
@@ -1172,6 +1174,54 @@ def _same_line_baseline_paths(graph, terminal, dynamic_info):
         candidates.append((path, node_path))
     return candidates
 
+def _path_margin_intervals(graph, path, line_index, lane_change_until=0.0):
+    """Mark junction and lane-change arc lengths for exact collision checks."""
+    points = clean_xy(path)
+    if len(points) < 2:
+        return ()
+    arc = np.concatenate(([0.0], np.cumsum(np.linalg.norm(
+        np.diff(points, axis=0), axis=1))))
+    intervals = []
+    if lane_change_until > 0.0:
+        intervals.append((0.0, min(float(lane_change_until), float(arc[-1])),
+                          PATH_LANE_CHANGE_LATERAL_SAFETY_MARGIN))
+    if line_index is not None and graph.junctionIntervals[line_index]:
+        projected = graph.lineMetrics[line_index].project_many(points)["s"]
+        for start_s, end_s in graph.junctionIntervals[line_index]:
+            indices = np.flatnonzero(
+                (np.minimum(projected[:-1], projected[1:]) < end_s + 1e-9)
+                & (np.maximum(projected[:-1], projected[1:]) > start_s - 1e-9)
+            )
+            intervals.extend((float(arc[i]), float(arc[i + 1]),
+                              PATH_JUNCTION_LATERAL_SAFETY_MARGIN)
+                             for i in indices)
+    return tuple(intervals)
+
+
+def _edge_margin_intervals(graph, edge):
+    if edge.geometry is None:
+        return ()
+    if _is_lane_change_edge(graph, edge) or (
+            edge.source == "S" and edge.kind in ("SAME", "CONTINUATION")
+            and graph.lineMetrics[edge.targetLine].project(
+                graph.nodes["S"].point)["distance"]
+            > PATH_START_SAME_LANE_CHANGE_LATERAL_DISTANCE):
+        length = float(np.linalg.norm(np.diff(edge.geometry, axis=0), axis=1).sum())
+        return ((0.0, length, PATH_LANE_CHANGE_LATERAL_SAFETY_MARGIN),)
+    return _path_margin_intervals(graph, edge.geometry, edge.targetLine)
+
+
+def _joined_margin_intervals(graph, edge_ids):
+    intervals = []
+    offset = 0.0
+    for edge_id in edge_ids:
+        edge = graph.edges[edge_id]
+        for start_s, end_s, margin in _edge_margin_intervals(graph, edge):
+            intervals.append((offset + start_s, offset + end_s, margin))
+        offset += float(np.linalg.norm(np.diff(edge.geometry, axis=0), axis=1).sum())
+    return tuple(intervals)
+
+
 def _strict_candidates(
         graph, target_id, reference, polygons, static_info, dynamic_info):
     collision_pairs = set()
@@ -1194,6 +1244,12 @@ def _strict_candidates(
             )
             for path, node_path in _same_line_baseline_paths(
                     graph, terminal, dynamic_info):
+                lane_change_until = 0.0
+                if start_off_line and len(node_path) >= 2:
+                    lane_change_until = project_to_polyline(
+                        node_path[1], path)["s"]
+                margin_intervals = _path_margin_intervals(
+                    graph, path, current_line, lane_change_until)
                 collision = path_vehicle_intersects(
                     path, polygons,
                     static_info["length"], static_info["width"],
@@ -1201,6 +1257,7 @@ def _strict_candidates(
                     dynamic_info.get("lateralUncertainty", 0.0),
                     PATH_LATERAL_SAFETY_MARGIN,
                     PATH_COLLISION_SAMPLE_SPACING,
+                    margin_intervals=margin_intervals,
                 )
                 if collision:
                     continue
@@ -1280,6 +1337,7 @@ def _strict_candidates(
                 continue
 
             path = _join_edges(graph, edge_ids)
+            margin_intervals = _joined_margin_intervals(graph, edge_ids)
             collision = path_vehicle_intersects(
                 path, polygons,
                 static_info["length"], static_info["width"],
@@ -1287,6 +1345,7 @@ def _strict_candidates(
                 dynamic_info.get("lateralUncertainty", 0.0),
                 PATH_LATERAL_SAFETY_MARGIN,
                 PATH_COLLISION_SAMPLE_SPACING,
+                margin_intervals=margin_intervals,
             )
             if collision:
                 pair = _invalid_pair(
@@ -1507,7 +1566,8 @@ def _validate_edge(graph, edge, polygons, static_info, dynamic_info):
             dynamic_info.get("longitudinalUncertainty", 0.0),
             dynamic_info.get("lateralUncertainty", 0.0),
             PATH_LATERAL_SAFETY_MARGIN,
-            PATH_COLLISION_SAMPLE_SPACING):
+            PATH_COLLISION_SAMPLE_SPACING,
+            margin_intervals=_edge_margin_intervals(graph, edge)):
         edge.state = "COLLISION_INVALID"
         return
     if edge.kind in ("SAME", "GLOBAL"):
@@ -1635,6 +1695,8 @@ def _invalid_pair(
                 dynamic_info.get("lateralUncertainty", 0.0),
                 PATH_LATERAL_SAFETY_MARGIN,
                 PATH_COLLISION_SAMPLE_SPACING,
+                margin_intervals=_joined_margin_intervals(
+                    graph, (previous, current)),
             )
         else:
             maximum = _max_validation_curvature(joined)
