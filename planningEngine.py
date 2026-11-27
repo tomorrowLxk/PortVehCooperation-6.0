@@ -21,6 +21,8 @@ from parameters import (
     AGV_WAYPOINT_RESPONSE_REFRESH_DISTANCE,
     PATH_COLLISION_SAMPLE_SPACING,
     PATH_LATERAL_SAFETY_MARGIN,
+    PATH_LANE_CHANGE_LATERAL_SAFETY_MARGIN,
+    PATH_JUNCTION_LATERAL_SAFETY_MARGIN,
     OUTPUT_CROSS_CLEARANCE_M,
     RESPONSE_DESTINATION_TOLERANCE,
 )
@@ -58,6 +60,10 @@ from localPlanner.trafficSignalPathProcessor import (
     classify_path_lane_ids,
 )
 from localPlanner.waypointCandidatePlanner import (
+    WAYPOINT_CANDIDATE_JUNCTION_ENTRANCE,
+    WAYPOINT_CANDIDATE_JUNCTION_EXIT,
+    WAYPOINT_CANDIDATE_LANE_CHANGE_ENTRANCE,
+    WAYPOINT_CANDIDATE_LANE_CHANGE_EXIT,
     build_base_waypoint_candidates,
     build_future_waypoint_candidates,
 )
@@ -437,6 +443,44 @@ class PlanningEngine:
                 )
 
             if len(remainingBasePath):
+                marginIntervals = []
+                if obstaclePolygons and len(basePath) >= 2:
+                    candidates = self.vehicleBaseWaypointCandidateCaches.get(vehicleId)
+                    if candidates is not None and len(candidates):
+                        for entranceFlag, exitFlag, margin in (
+                                (WAYPOINT_CANDIDATE_JUNCTION_ENTRANCE,
+                                 WAYPOINT_CANDIDATE_JUNCTION_EXIT,
+                                 PATH_JUNCTION_LATERAL_SAFETY_MARGIN),
+                                (WAYPOINT_CANDIDATE_LANE_CHANGE_ENTRANCE,
+                                 WAYPOINT_CANDIDATE_LANE_CHANGE_EXIT,
+                                 PATH_LANE_CHANGE_LATERAL_SAFETY_MARGIN)):
+                            entranceS = None
+                            depth = 0
+                            for candidate in candidates:
+                                flags = int(round(candidate[3]))
+                                pointS = float(candidate[2])
+                                if flags & exitFlag and depth:
+                                    depth -= 1
+                                    if depth == 0:
+                                        startS = max(basePathProgress, entranceS)
+                                        endS = min(basePathLength, pointS)
+                                        if endS > startS + 1e-9:
+                                            marginIntervals.append((
+                                                startS - basePathProgress,
+                                                endS - basePathProgress,
+                                                margin))
+                                        entranceS = None
+                                if flags & entranceFlag:
+                                    if depth == 0:
+                                        entranceS = pointS
+                                    depth += 1
+                            if depth:
+                                startS = max(basePathProgress, entranceS)
+                                if basePathLength > startS + 1e-9:
+                                    marginIntervals.append((
+                                        startS - basePathProgress,
+                                        basePathLength - basePathProgress,
+                                        margin))
                 staticInfo = self.vehicleStaticInfoCaches[vehicleId]
                 historyBlocked = path_vehicle_intersects(
                     remainingBasePath,
@@ -447,6 +491,7 @@ class PlanningEngine:
                     dynamicInfo.get('lateralUncertainty', 0.0),
                     PATH_LATERAL_SAFETY_MARGIN,
                     PATH_COLLISION_SAMPLE_SPACING,
+                    margin_intervals=marginIntervals,
                 )
 
         return noHistory, historyFinished, vehicleDeviated, historyBlocked
