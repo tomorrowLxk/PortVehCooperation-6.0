@@ -90,7 +90,8 @@ def build_obstacle_polygons(
             dynamic["position"], dynamic["heading"],
             static["length"], static["width"],
             dynamic.get("longitudinalUncertainty", 0.0),
-            dynamic.get("lateralUncertainty", 0.0),
+            dynamic.get("lateralUncertainty", 0.0)
+            + PATH_LATERAL_SAFETY_MARGIN,
         ))
 
     return [polygon for polygon in polygons if len(polygon) >= 3]
