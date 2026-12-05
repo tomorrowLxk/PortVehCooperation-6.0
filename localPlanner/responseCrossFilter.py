@@ -92,6 +92,11 @@ def same_noncross_response(old_paths, new_paths, old_waypoints,
         new_end = project_to_polyline(
             (new_points[-1]['x'], new_points[-1]['y']), new_curve)['s']
         length = max(0.0, min(old_end, new_end) - max(old_start, new_start))
+        if (length <= 1e-9 and len(old_paths) == len(new_paths) == 1
+                and len(old_waypoints) == len(new_waypoints) == 1):
+            # P->P has zero length; compare the still-untraveled approach to P.
+            length = min(float(arc_lengths(old_curve)[-1]),
+                         float(arc_lengths(new_curve)[-1]))
         if length <= 1e-9:
             continue
         old_time = length / old_speed
@@ -301,7 +306,17 @@ def _trim_to_safe_prefix(
         return None, True
     prefix = waypoints[:int(legal[-1]) + 1].copy()
     if len(prefix) == 1:
-        prefix[0, 3:] = 0.0
+        # A clipped first point keeps the speed of its original next segment.
+        # An original last point has no following travel segment.
+        speed = 0.0
+        if len(waypoints) > 1:
+            distance = float(waypoint_s[1] - waypoint_s[0])
+            start_time, end_time = float(waypoints[0, 4]), float(waypoints[1, 4])
+            duration = end_time - start_time if (math.isfinite(start_time)
+                                                  and math.isfinite(end_time)) else math.inf
+            if distance > 1e-9 and math.isfinite(duration) and duration > 1e-9:
+                speed = distance / duration
+        prefix[0, 3] = speed
     return prefix, True
 
 

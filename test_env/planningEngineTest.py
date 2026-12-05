@@ -1177,9 +1177,6 @@ class PlanningEngine:
                 waypointResponse = noncrossWaypoints.get(vehicleId)
                 if waypointResponse is None:
                     continue
-                if len(waypointResponse) == 1:
-                    waypointResponse = waypointResponse.copy()
-                    waypointResponse[0, 3:] = 0.0
             shortPathList, mergePathList = build_response_path_lists(
                 waypoints=waypointResponse,
                 planned_path=responsePath,
