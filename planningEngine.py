@@ -554,6 +554,11 @@ class PlanningEngine:
             isAgv = vehicleType == 'AGV'
             position = np.asarray(dynamicInfo['position'], dtype=float)[:2]
             reason = None
+            if (isAgv and request is None
+                    and vehicleId not in self.drivableAreaPlannerCaches
+                    and float(dynamicInfo.get('speed', 0.0))
+                    < VEHICLE_STOP_SPEED_THRESHOLD):
+                reason = '\u65e0\u4efb\u52a1'
 
             # 1. 每帧根据本帧BSM重新判断终点死车。
             if isAgv:
@@ -736,6 +741,29 @@ class PlanningEngine:
         # todo. 五、为必要车辆生成basePath，并更新vehicleBasePathCaches。
         # AGV按request规划候选；HV按本帧全部BSM生成固定长度basePath。
         agvExecutableShortPathVehicleIds = set()
+
+        # Identify an idle AGV before building spatial obstacles.
+        requestVehicleIds = {str(request.get('deviceId')) for request in requests}
+        for rawVehicleId in allVehicleStates:
+            vehicleId = str(rawVehicleId)
+            dynamicInfo = self.vehicleDynamicInfoCaches[vehicleId]
+            staticInfo = self.vehicleStaticInfoCaches[vehicleId]
+            noTaskAgv = (
+                staticInfo.get('vehicleType') == 'AGV'
+                and vehicleId not in requestVehicleIds
+                and vehicleId not in self.drivableAreaPlannerCaches
+                and dynamicInfo.get('valid', False)
+                and float(dynamicInfo.get('speed', 0.0))
+                < VEHICLE_STOP_SPEED_THRESHOLD
+            )
+            if noTaskAgv:
+                self.vehicleObstacleCaches[vehicleId] = {
+                    'dead': True,
+                    'frames': VEHICLE_OBSTACLE_CONFIRM_FRAMES,
+                    'reason': '\u65e0\u4efb\u52a1',
+                }
+            elif self.vehicleObstacleCaches.get(vehicleId, {}).get('reason') == '\u65e0\u4efb\u52a1':
+                self.vehicleObstacleCaches.pop(vehicleId, None)
 
         all_obstacle_polygons = build_obstacle_polygons(
             obstacle_map=obstacleMap,

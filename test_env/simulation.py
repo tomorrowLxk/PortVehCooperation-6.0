@@ -254,6 +254,7 @@ class VehicleSimulator:
         waypointPoints = []
         intervalSpeeds = []
         singlePointCommandSpeed = 0.0
+        finalDestinationCommand = False
         firstCommandSpeed = None
         pathVoFirstPoints = []
         lastPathVoPoint = None
@@ -261,6 +262,7 @@ class VehicleSimulator:
         for segment in response.get('shortPathList') or ():
             if segment.get('isFinalDestination', False):
                 self.finalNavigationReceived = True
+                finalDestinationCommand = True
             speed = max(0.0, float(segment.get('speedLimit') or 0.0))
             rawPoints = segment.get('points') or ()
             if rawPoints:
@@ -296,9 +298,13 @@ class VehicleSimulator:
             return
 
         waypointPoints = np.asarray(waypointPoints, dtype=float)
+        allowSinglePointMovement = (
+            allow_zero_speed_single_point
+            or (len(waypointPoints) == 1 and finalDestinationCommand)
+        )
         if firstCommandSpeed <= 1e-9 and (
                 len(waypointPoints) > 1
-                or not allow_zero_speed_single_point):
+                or not allowSinglePointMovement):
             self._stop_at_current_position()
             return
         if len(waypointPoints) == 1:
@@ -319,7 +325,7 @@ class VehicleSimulator:
                 return
             # A single P→P zero-speed PathVO marks a reachable stop point.
             # Its zero speed applies at the point, not on the approach to it.
-            if allow_zero_speed_single_point:
+            if allowSinglePointMovement:
                 approachSpeed = min(self.maxSpeed, max(self.speed, 1.0))
             else:
                 previousSpeed = (
