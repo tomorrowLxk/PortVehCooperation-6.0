@@ -1123,8 +1123,9 @@ class PlanningEngine:
                 ),
             )
             waypointSparseResults[vehicleId] = waypointSparse
-            self.vehicleWaypointWholeCaches[vehicleId] = newWaypointWhole
-            self.vehicleWaypointSparseCaches[vehicleId] = waypointSparse.copy()
+            if if_cross:
+                self.vehicleWaypointWholeCaches[vehicleId] = newWaypointWhole
+                self.vehicleWaypointSparseCaches[vehicleId] = waypointSparse.copy()
             self.vehicleIdsNeedWaypointUpdate.add(vehicleId)
 
         # todo. 七（依赖十一、十二阶段结果，延后执行）：根据实际采用的
@@ -1324,6 +1325,13 @@ class PlanningEngine:
             if not response.get('success', True):
                 response['code'] = 'NO_AVAILABLE_ROUTE'
             finalResponses.append(response)
+            if (not if_cross and response.get('success', True)
+                    and request.get('deviceType') == 'AGV'
+                    and vehicleId in newWaypointWholeResults
+                    and effectiveWaypointWholeResults[vehicleId]
+                    is newWaypointWholeResults[vehicleId]):
+                self.vehicleWaypointWholeCaches[vehicleId] = newWaypointWholeResults[vehicleId]
+                self.vehicleWaypointSparseCaches[vehicleId] = waypointSparseResults[vehicleId].copy()
             self.vehicleWaypointResponseCaches[vehicleId] = waypointResponse
             if noncrossWaypoints is not None and request.get('deviceType') == 'AGV':
                 self.vehicleNoncrossPathVOCaches[vehicleId] = deepcopy(shortPathList)

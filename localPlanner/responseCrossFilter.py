@@ -253,12 +253,21 @@ def _forward_stop_waypoint(waypoints, dynamic):
     return stop
 
 
+def _forward_single_waypoint(waypoints, dynamic):
+    minimum = max(
+        WAYPOINT_OUTPUT_MIN_FORWARD_DISTANCE,
+        max(0.0, float(dynamic['speed'])) * WAYPOINT_OUTPUT_FORWARD_TIME,
+    )
+    remaining = _forward_waypoints(waypoints, dynamic, minimum)
+    return remaining[:1].copy() if len(remaining) else None
+
+
 def moving_waypoint_prefix(waypoints, dynamic):
     values = np.asarray(waypoints, dtype=float)
     if len(values) == 0:
         return None
     if len(values) == 1:
-        return _forward_stop_waypoint(values, dynamic)
+        return _forward_single_waypoint(values, dynamic)
     last_moving_index = None
     for index in range(len(values) - 1):
         distance = float(np.linalg.norm(
