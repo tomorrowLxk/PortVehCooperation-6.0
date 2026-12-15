@@ -24,7 +24,7 @@ def clean_xy(value):
     if len(points) < 2:
         return points.copy()
     keep = np.concatenate(([True], np.linalg.norm(
-        np.diff(points, axis=0), axis=1) > 1e-9))
+        np.diff(points, axis=0), axis=1) > 1e-2))
     return points[keep].copy()
 
 
