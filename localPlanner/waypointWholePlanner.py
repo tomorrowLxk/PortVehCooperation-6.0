@@ -423,6 +423,8 @@ def should_replace_waypoint_whole(
 
 def _path_within_distance(source, target, max_distance):
     """Check vertices and short interpolated sections against another polyline."""
+    source = clean_xy(source)
+    target = clean_xy(target)
     source_s = arc_lengths(source)
     samples = np.unique(np.r_[
         source_s,
